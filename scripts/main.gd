@@ -20,6 +20,7 @@ var camera: Camera2D
 var hit_sound: AudioStreamPlayer
 var game_started := false
 var big_text := false
+var touch_controls_mode := "auto"
 var playtest_note := "Playtest pending: ask a classmate to play for five minutes and record one change."
 
 func _ready() -> void:
@@ -47,9 +48,9 @@ func _show_main_menu() -> void:
 	menu_layer.add_child(panel)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.position = Vector2(-190, -170)
-	box.size = Vector2(380, 340)
-	box.add_theme_constant_override("separation", 14)
+	box.position = Vector2(-190, -200)
+	box.size = Vector2(380, 400)
+	box.add_theme_constant_override("separation", 12)
 	menu_layer.add_child(box)
 	var title := Label.new()
 	title.text = "PUZZLESHOOT"
@@ -64,9 +65,11 @@ func _show_main_menu() -> void:
 	_add_menu_button(box, "Start Game", _start_new_game)
 	_add_menu_button(box, "Continue", _continue_game)
 	_add_menu_button(box, "Text Size: " + ("Large" if big_text else "Normal"), _toggle_text_size)
-	_add_menu_button(box, "Quit", _quit_game)
+	_add_menu_button(box, "Touch Controls: " + touch_controls_mode.capitalize(), _cycle_touch_controls)
+	if not OS.has_feature("web"):
+		_add_menu_button(box, "Quit", _quit_game)
 	var tip := Label.new()
-	tip.text = "WASD: Move   Space: Shoot   P: Pause"
+	tip.text = "WASD / Touch Pad: Move   Space / Shoot: Fire   P: Pause" if _should_show_touch_controls() else "WASD: Move   Space: Shoot   P: Pause"
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.add_theme_font_size_override("font_size", 16 if big_text else 12)
 	box.add_child(tip)
@@ -83,6 +86,23 @@ func _toggle_text_size() -> void:
 	big_text = not big_text
 	_show_main_menu()
 
+func _cycle_touch_controls() -> void:
+	match touch_controls_mode:
+		"auto":
+			touch_controls_mode = "on"
+		"on":
+			touch_controls_mode = "off"
+		_:
+			touch_controls_mode = "auto"
+	_show_main_menu()
+
+func _should_show_touch_controls() -> bool:
+	if touch_controls_mode == "on":
+		return true
+	if touch_controls_mode == "off":
+		return false
+	return OS.has_feature("web") or OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+
 func _quit_game() -> void:
 	get_tree().quit()
 
@@ -97,6 +117,9 @@ func _continue_game() -> void:
 		_show_main_menu()
 		return
 	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		_show_main_menu()
+		return
 	var data = JSON.parse_string(file.get_as_text())
 	if data is Dictionary:
 		score = int(data.get("score", 0))
@@ -293,10 +316,17 @@ func _build_hud() -> void:
 	row.add_child(spacer)
 	var save_button := Button.new()
 	save_button.text = "Save"
+	save_button.focus_mode = Control.FOCUS_NONE
 	save_button.pressed.connect(_save_game)
 	row.add_child(save_button)
+	var pause_button := Button.new()
+	pause_button.text = "Pause"
+	pause_button.focus_mode = Control.FOCUS_NONE
+	pause_button.pressed.connect(_toggle_pause)
+	row.add_child(pause_button)
 	var menu_button := Button.new()
 	menu_button.text = "Menu"
+	menu_button.focus_mode = Control.FOCUS_NONE
 	menu_button.pressed.connect(_return_to_menu)
 	row.add_child(menu_button)
 	message_label = Label.new()
@@ -305,7 +335,51 @@ func _build_hud() -> void:
 	message_label.add_theme_color_override("font_color", Color(0.95,0.92,0.72))
 	hud_layer.add_child(message_label)
 	status_label = message_label
-	message_label.text = "WASD move | Space shoot | P pause | Green goal advances"
+	message_label.text = "WASD/Touch move | Space/Shoot fire | Green goal advances" if _should_show_touch_controls() else "WASD move | Space shoot | P pause | Green goal advances"
+	if _should_show_touch_controls():
+		_build_touch_controls()
+
+func _build_touch_controls() -> void:
+	# Platform tweak for Web/mobile: on-screen touch D-pad and Shoot button.
+	var dpad_base := Vector2(24, 412)
+	var btn_size := Vector2(54, 54)
+	_create_touch_action_button(hud_layer, "^", "move_up", dpad_base + Vector2(58, 0), btn_size)
+	_create_touch_action_button(hud_layer, "<", "move_left", dpad_base + Vector2(0, 58), btn_size)
+	_create_touch_action_button(hud_layer, "v", "move_down", dpad_base + Vector2(58, 58), btn_size)
+	_create_touch_action_button(hud_layer, ">", "move_right", dpad_base + Vector2(116, 58), btn_size)
+	_create_touch_action_button(hud_layer, "SHOOT", "shoot", Vector2(812, 464), Vector2(120, 96))
+
+func _create_touch_action_button(parent: Node, label_text: String, action_name: String, pos: Vector2, btn_size: Vector2) -> void:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.position = pos
+	btn.size = btn_size
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.modulate = Color(1, 1, 1, 0.72)
+	btn.add_theme_font_size_override("font_size", 20 if big_text else 16)
+	btn.button_down.connect(func() -> void:
+		Input.action_press(action_name)
+	)
+	btn.button_up.connect(func() -> void:
+		Input.action_release(action_name)
+	)
+	btn.mouse_exited.connect(func() -> void:
+		if Input.is_action_pressed(action_name):
+			Input.action_release(action_name)
+	)
+	parent.add_child(btn)
+
+func _release_virtual_actions() -> void:
+	for action_name in ["move_left", "move_right", "move_up", "move_down", "shoot"]:
+		if Input.is_action_pressed(action_name):
+			Input.action_release(action_name)
+
+func _toggle_pause() -> void:
+	if not game_started:
+		return
+	get_tree().paused = not get_tree().paused
+	if is_instance_valid(status_label):
+		status_label.text = "Paused — press P or Pause to resume" if get_tree().paused else "Resumed"
 
 func _hud_label(value: String) -> Label:
 	var label := Label.new()
@@ -363,18 +437,30 @@ func _on_goal_body_entered(body: Node2D) -> void:
 		_show_end_message("You solved PuzzleShoot! Score: " + str(score))
 
 func _show_end_message(text_value: String) -> void:
+	_release_virtual_actions()
 	if is_instance_valid(hud_layer):
 		var overlay := ColorRect.new()
 		overlay.color = Color(0.02,0.04,0.08,0.9)
 		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hud_layer.add_child(overlay)
+		var box := VBoxContainer.new()
+		box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		box.position = Vector2(-220, -70)
+		box.size = Vector2(440, 140)
+		box.add_theme_constant_override("separation", 16)
+		overlay.add_child(box)
 		var label := Label.new()
-		label.text = text_value + "\nPress Menu to return or close the game."
+		label.text = text_value
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		label.add_theme_font_size_override("font_size", 28 if big_text else 22)
-		overlay.add_child(label)
+		box.add_child(label)
+		var menu_btn := Button.new()
+		menu_btn.text = "Return to Menu"
+		menu_btn.custom_minimum_size = Vector2(220, 42)
+		menu_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		menu_btn.add_theme_font_size_override("font_size", 20 if big_text else 16)
+		menu_btn.pressed.connect(_return_to_menu)
+		box.add_child(menu_btn)
 
 func _save_game() -> void:
 	var data := {"score": score, "health": health, "level": current_level}
@@ -385,6 +471,7 @@ func _save_game() -> void:
 		status_label.text = "Progress saved. Continue is available from the main menu."
 
 func _return_to_menu() -> void:
+	_release_virtual_actions()
 	get_tree().paused = false
 	for child in get_children():
 		if child != hit_sound:
@@ -397,9 +484,7 @@ func _return_to_menu() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and game_started:
-		get_tree().paused = not get_tree().paused
-		if is_instance_valid(status_label):
-			status_label.text = "Paused — press P to resume" if get_tree().paused else "Resumed"
+		_toggle_pause()
 
 func _process(_delta: float) -> void:
 	# Small fixed-size scene and modest object count keep this prototype lightweight.
