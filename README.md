@@ -26,11 +26,14 @@ Week 6 – Added an enemy with a finite state machine: patrol, chase, and attack
 
 Week 7 – Added JSON save/load for score, health, and current level, a Continue option, camera shake on damage, tweened visual feedback, and a lightweight scene/object setup. The Godot Profiler should be used during a play session to confirm performance and record one measured optimization. A second five-minute peer playtest still needs to be completed.
 
+Week 8 – Installed Godot 4.7.2 export templates, exported builds for Windows Desktop and Web (HTML5), added on-screen touch controls and Web-specific UI/scaling tweaks, set up a GitHub Actions export workflow, and practiced branching, pull requests, and merge-conflict resolution.
+
 ## Controls
 
-- W, A, S, D – Move
-- Space – Shoot
-- P – Pause or resume
+- W, A, S, D – Move (or on-screen touch D-pad on Web/touch devices)
+- Space – Shoot (or on-screen `SHOOT` button)
+- P – Pause or resume (or top-bar `Pause` button)
+- Use `Touch Controls: Auto / On / Off` on the main menu to test or toggle touch buttons.
 - Use the on-screen Save button to save progress.
 - Use Continue from the main menu to load saved progress.
 
@@ -41,6 +44,18 @@ Week 7 – Added JSON save/load for score, health, and current level, a Continue
 3. Select Import and choose the `project.godot` file in this folder.
 4. Open the project and press F6 or F5 to run it.
 5. Reach the green goal to advance to the next level.
+
+### Running Exported Builds (Week 8)
+
+- **Windows PC (`builds/windows/PuzzleShoot.exe`)**: Run `PuzzleShoot.exe` directly (uses an embedded `.pck`).
+- **Web (`builds/web/index.html`)**: Serve the `builds/web/` folder over a local HTTP server (for example `python -m http.server` or `npx serve` inside `builds/web/`) and open `index.html` in a browser. Single-threaded Web export is enabled so standard static hosting works without custom COOP/COEP headers.
+
+## Week 8: Multi-Platform Export & Team Git Notes
+
+- **Export Templates & Presets (`export_presets.cfg`)**: Configured `Windows Desktop` (`builds/windows/PuzzleShoot.exe`) and `Web` (`builds/web/index.html`) presets for Godot 4.7.2.
+- **Platform Tweaks**: Added automatic Web/touchscreen detection (`OS.has_feature("web")`, `OS.has_feature("mobile")`, or `DisplayServer.is_touchscreen_available()`) with an on-screen D-pad, `SHOOT`, and `Pause` buttons, `window/stretch/aspect="keep"` for clean browser resizing, hidden `Quit` on Web, and a `Return to Menu` button on end-game overlays.
+- **Team Git Practice**: Practiced feature branching (`week8-git-practice`), created and resolved a deliberate merge conflict in `PROJECT_NOTES.md`, and prepared a Pull Request into `main`.
+- **CI Stretch Goal**: Added `.github/workflows/export.yml` to automate Windows and Web exports on GitHub Actions.
 
 ## Main Features
 
